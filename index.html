@@ -259,7 +259,8 @@
   <h1>🔒 Verrouillé</h1>
   <p>Entre votre code d'accès partagé pour déverrouiller les données.</p>
   <div style="max-width:340px;margin:0 auto;width:100%">
-    <input class="txt" id="lockCode" type="password" inputmode="text" autocomplete="off" placeholder="Code d'accès" onkeydown="if(event.key==='Enter')submitLock()">
+    <input class="txt" id="lockCode" type="password" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Code d'accès" onkeydown="if(event.key==='Enter')submitLock()">
+    <label class="small" style="display:flex;align-items:center;gap:8px;margin-top:8px;color:var(--muted)"><input type="checkbox" onchange="$('#lockCode').type=this.checked?'text':'password'"> Afficher le code</label>
     <div id="lockErr" class="small" style="color:var(--red);margin-top:8px;min-height:18px;text-align:center"></div>
     <button class="btn btn-primary" onclick="submitLock()">Déverrouiller</button>
     <button class="btn btn-ghost" style="margin-top:10px" onclick="lockForgot()">Code oublié ?</button>
@@ -649,9 +650,12 @@ async function submitLock(){
   if(!code){ $("#lockErr").textContent="Entre le code."; return; }
   $("#loaderText").textContent="Déverrouillage…"; $("#loader").classList.remove("hidden");
   try{
-    const key=await Crypto.deriveKey(code);
-    DATA=await Crypto.dec(lockEnvelope,key);   // lève une erreur si le code est faux
-    CRYPTO_KEY=key; PASS=code; ENC_MODE=true; savePass(code);
+    // Essaie le code tel quel, puis sans espace parasite au début ou à la fin (claviers de téléphone)
+    const tries=[...new Set([code, code.trim(), code.normalize("NFC"), code.trim().normalize("NFC")])];
+    let key=null, ok=null;
+    for(const c of tries){ try{ const k=await Crypto.deriveKey(c); DATA=await Crypto.dec(lockEnvelope,k); key=k; ok=c; break; }catch(e){} }
+    if(!key) throw new Error("bad code");
+    CRYPTO_KEY=key; PASS=ok; ENC_MODE=true; savePass(ok);
     online=true; setSync("ok");
     $("#lock").classList.add("hidden"); hideLoader(); showLaunch();
   }catch(e){ hideLoader(); $("#lockErr").textContent="Code incorrect."; }
@@ -674,9 +678,9 @@ function openSetCode(change){
   openSheet(`<h3>${change?"Changer le code d'accès":"Activer un code d'accès"}</h3>
     <p class="muted small">Ce code chiffre vos données partagées${change?"":" (à donner à ton frère)"}. Sans lui, les données sont irrécupérables — ne l'oubliez pas.</p>
     <label class="field-label" style="margin-top:8px">${change?"Nouveau code":"Code d'accès"}</label>
-    <input class="txt" id="setCode1" type="password" autocomplete="off" placeholder="4 caractères minimum">
+    <input class="txt" id="setCode1" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="4 caractères minimum">
     <label class="field-label" style="margin-top:10px">Confirme</label>
-    <input class="txt" id="setCode2" type="password" autocomplete="off" placeholder="Retape le code">
+    <input class="txt" id="setCode2" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Retape le code">
     <div id="setCodeErr" class="small" style="color:var(--red);margin-top:8px;min-height:16px"></div>
     <button class="btn btn-primary" style="margin-top:6px" onclick="applyCode()">${change?"Changer le code":"Activer le verrouillage"}</button>
     <button class="btn btn-ghost" style="margin-top:10px" onclick="closeSheet()">Annuler</button>`);
